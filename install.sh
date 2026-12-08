@@ -319,8 +319,22 @@ register_pi() {
     if [[ -f "${ext_src}" ]]; then
         if [[ -d "$HOME/.pi" ]]; then
             mkdir -p "${ext_dir}"
-            sed "s|__PLUGIN_DIR__|${PLUGIN_DIR}|g" "${ext_src}" > "${ext_dir}/index.ts"
-            echo "  ✓ GLaDOS extension installed to ${ext_dir}/index.ts"
+            # Substitute ONLY the intended `let PLUGIN_ROOT = "__PLUGIN_DIR__";`
+            # assignment line (anchored). The original global `s///` also rewrote
+            # the extension's other __PLUGIN_DIR__ occurrences — the personality
+            # regex and the comments — producing an invalid file that failed to
+            # parse and registered nothing. Escape & and \ in the path, since sed
+            # treats them specially in the replacement.
+            local escaped_dir="${PLUGIN_DIR//\\/\\\\}"
+            escaped_dir="${escaped_dir//&/\\&}"
+            sed "s|^let PLUGIN_ROOT = \"__PLUGIN_DIR__\";|let PLUGIN_ROOT = \"${escaped_dir}\";|" "${ext_src}" > "${ext_dir}/index.ts"
+            # A no-op would leave the extension pointing at the literal placeholder
+            # (broken) — verify the substitution actually took.
+            if grep -q '^let PLUGIN_ROOT = "__PLUGIN_DIR__";' "${ext_dir}/index.ts"; then
+                echo "  ⚠ GLaDOS extension: PLUGIN_ROOT line NOT substituted — extension will be broken" >&2
+            else
+                echo "  ✓ GLaDOS extension installed to ${ext_dir}/index.ts"
+            fi
         else
             echo "  - No ~/.pi dir, skipping extension drop"
         fi

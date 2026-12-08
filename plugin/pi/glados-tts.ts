@@ -40,13 +40,14 @@ if (!existsSync(join(PLUGIN_ROOT, "bin", "speak.sh"))) {
     }
 }
 
-// install.sh rewrites the contiguous token `__PLUGIN_DIR__` everywhere in this
-// file via a global `sed`. Assembling it here from two string pieces keeps the
-// token out of the source, so sed cannot rewrite a regex below into a malformed
-// one. A naive `/__PLUGIN_DIR__/g` becomes `//<abs-path>/g` after install-time
-// substitution — a SyntaxError that would break the whole module and register
-// nothing. (Caught by the Layer-C smoke test, not by type-check/import of the
-// un-substituted repo copy.)
+// install.sh substitutes the plugin root into the installed extension copy, but
+// only on the single `let PLUGIN_ROOT = ...` assignment (anchored sed). So the
+// token below is left untouched — yet we still assemble it from two pieces, as
+// defense-in-depth: if install.sh ever regressed to a global `sed`, the
+// contiguous token wouldn't exist in source to be clobbered into `//<path>/g`
+// (a SyntaxError that broke the whole module and registered nothing — the
+// install-time bug caught only by a smoke test, not by type-check/import of the
+// un-substituted repo copy).
 const PLUGIN_DIR_PLACEHOLDER = "__" + "PLUGIN_DIR__";
 
 const script = (name: string): string => join(PLUGIN_ROOT, "bin", name);
@@ -121,9 +122,10 @@ function loadPersonality(): string {
             text = text.replace(/^##\s+Activation\b[\s\S]*?\n---\s*$/m, "");
         }
         // Defensive: substitute any remaining plugin-root placeholder, then trim.
-        // PLUGIN_DIR_PLACEHOLDER is assembled (not a literal) so install.sh's
-        // global sed can't corrupt this regex into a SyntaxError.
-        text = text.replace(new RegExp(PLUGIN_DIR_PLACEHOLDER, "g"), PLUGIN_ROOT).trim();
+        // PLUGIN_DIR_PLACEHOLDER is assembled so install.sh's sed can't clobber
+        // the regex; the arrow-function replacer (vs. a string argument) makes a
+        // literal '$' in PLUGIN_ROOT bind literally instead of as a $&/$1 pattern.
+        text = text.replace(new RegExp(PLUGIN_DIR_PLACEHOLDER, "g"), () => PLUGIN_ROOT).trim();
         if (text) parts.push(text);
     }
     personalityCache = parts.join("\n\n");
