@@ -1,6 +1,6 @@
 # glados-claude-plugin
 
-GLaDOS personality plugin with neural text-to-speech for **Cortex Code** and **Claude Code**. Makes you feel extra worthless — now with audio.
+GLaDOS personality plugin with neural text-to-speech for **Cortex Code**, **Claude Code**, and **Pi** (pi-coding-agent). Makes you feel extra worthless — now with audio.
 
 All responses generated while the GLaDOS skill is active are automatically spoken in GLaDOS's voice using a Forward Tacotron + HiFiGAN neural TTS engine with IPA phoneme encoding.
 
@@ -16,7 +16,7 @@ All responses generated while the GLaDOS skill is active are automatically spoke
 - Python 3.9+
 - macOS (uses `afplay` for audio playback) or Linux (uses `aplay`)
 - ~1.5GB disk space (models + PyTorch + dependencies)
-- Cortex Code or Claude Code
+- Cortex Code, Claude Code, or Pi (pi-coding-agent)
 - **Optional**: ffmpeg (for non-WAV audio export; WAV output works without it)
 
 ## Installation
@@ -43,6 +43,33 @@ The install script will:
 | Cortex Code | `~/.snowflake/cortex/commands/` | Slash commands |
 | Claude Code | `~/.claude/settings.json` | Stop + SessionEnd hooks |
 | Claude Code | `~/.claude/commands/` | Slash commands |
+| Pi | `~/.pi/agent/extensions/glados/index.ts` | TTS + personality extension |
+| Pi | `~/.agents/skills/glados/` | GLaDOS personality skill |
+
+## Pi Integration (pi-coding-agent)
+
+Pi has no JSON hook system, so instead of `hooks.json` it loads a TypeScript
+extension. `install.sh` drops `plugin/pi/glados-tts.ts` (with `__PLUGIN_DIR__`
+substituted with the absolute plugin path) to
+`~/.pi/agent/extensions/glados/index.ts`, where Pi auto-discovers it — no
+`settings.json` change needed. The extension is the Pi-native equivalent of the
+Claude/Cortex hooks:
+
+| Claude/Cortex | Pi equivalent |
+|---------------|---------------|
+| Stop hook (`speak.sh`) | `agent_settled` event |
+| SessionEnd hook (`session_end.sh`) | `session_shutdown` event (`reason: "quit"`) |
+| Personality skill | `before_agent_start` injects the GLaDOS voice into the system prompt while `/glados` is on |
+| Slash commands | `pi.registerCommand(...)` |
+
+The personality text is read from `plugin/skills/glados/` — the same files the
+Claude/Cortex skill system uses, so there is one source of truth and no drift.
+`/glados` turns both personality and TTS on; `/glados_off` turns both off.
+
+Pi state lives in `~/.pi/agent/cache/glados/` (detected via the `PI_CODING_AGENT`
+env var Pi exports; session id from `PI_SESSION_ID`). `speak.sh` / `session_end.sh`
+take a Pi branch on `PI_CODING_AGENT` (reading `PI_SESSION_FILE` /
+`PI_SESSION_ID`), leaving the Claude/Cortex stdin-JSON path untouched.
 
 ### Manual Model Download
 
@@ -145,6 +172,7 @@ This removes:
 - Global hooks from Cortex Code and Claude Code settings
 - GLaDOS skill from `~/.snowflake/cortex/skills/`
 - Slash commands from both platforms
+- Pi extension from `~/.pi/agent/extensions/glados/` and skill from `~/.agents/skills/glados/`
 
 Plugin source code remains.
 
@@ -155,6 +183,8 @@ glados-claude-plugin/
 ├── plugin/
 │   ├── hooks/
 │   │   └── hooks.json              # Hook config (Claude Code plugin format)
+│   ├── pi/
+│   │   └── glados-tts.ts           # Pi extension (events + personality + commands)
 │   ├── skills/
 │   │   └── glados/                 # GLaDOS personality skill
 │   │       ├── SKILL.md
@@ -196,6 +226,7 @@ glados-claude-plugin/
 │   │   └── extract-response.py     # Parse transcript for TTS input
 │   └── lib/
 │       ├── state-dir.sh             # Resolves GLADOS_STATE_DIR per platform
+│       ├── session-id.sh            # Resolves GLADOS_SESSION_ID per platform
 │       └── tts-helpers.sh           # Shared bash utilities
 ├── install.sh                      # One-command setup + global registration
 ├── uninstall.sh                    # Clean removal + deregistration
@@ -211,9 +242,10 @@ All ephemeral runtime state (sessions, mute flags, PID, logs, audio cache) lives
 |------|----------------|
 | Cortex Code | `~/.snowflake/cortex/cache/glados/` |
 | Claude Code | `~/.claude/cache/glados/` |
+| Pi | `~/.pi/agent/cache/glados/` |
 | Fallback | `~/.local/state/glados-tts/` |
 
-Detection is automatic based on `CORTEX_SESSION_ID` / `CLAUDE_SESSION_ID` environment variables. Override with `GLADOS_STATE_DIR` if needed.
+Detection is automatic based on `CORTEX_SESSION_ID` / `CLAUDE_SESSION_ID` / `PI_CODING_AGENT` environment variables. Override with `GLADOS_STATE_DIR` if needed.
 
 ```
 $GLADOS_STATE_DIR/
@@ -291,6 +323,7 @@ MIT — see [LICENSE](LICENSE)
 ### Hooks not triggering
 - Cortex Code: Check `~/.snowflake/cortex/settings.json` has Stop and SessionEnd hooks
 - Claude Code: Check `~/.claude/settings.json` has Stop and SessionEnd hooks
+- Pi: Check `~/.pi/agent/extensions/glados/index.ts` exists and has no `__PLUGIN_DIR__` placeholder left in it
 - Re-run `./install.sh` to re-register hooks
 
 ### No audio despite /glados being active

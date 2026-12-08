@@ -298,11 +298,72 @@ MERGE_EOF
     fi
 }
 
+register_pi() {
+    # Pi (pi-coding-agent) has no JSON hook system. Instead it auto-discovers a
+    # TypeScript extension in ~/.pi/agent/extensions/ and loads skills from
+    # ~/.agents/skills/. The extension (glados-tts.ts) registers the lifecycle
+    # events + slash commands; the skill files carry the GLaDOS personality.
+
+    local ext_src="${PLUGIN_DIR}/pi/glados-tts.ts"
+    local ext_dir="$HOME/.pi/agent/extensions/glados"
+    local pi_skills_dir="$HOME/.agents/skills/glados"
+
+    if [[ ! -d "$HOME/.pi" && ! -d "$HOME/.agents" ]]; then
+        echo "  - Pi not detected (no ~/.pi or ~/.agents), skipping"
+        return 0
+    fi
+
+    # Drop the extension with the absolute plugin root substituted in. The
+    # extension resolves its own root at runtime, but the dropped copy lives
+    # far from the repo, so install-time substitution is required.
+    if [[ -f "${ext_src}" ]]; then
+        if [[ -d "$HOME/.pi" ]]; then
+            mkdir -p "${ext_dir}"
+            # Substitute ONLY the intended `let PLUGIN_ROOT = "__PLUGIN_DIR__";`
+            # assignment line (anchored). The original global `s///` also rewrote
+            # the extension's other __PLUGIN_DIR__ occurrences — the personality
+            # regex and the comments — producing an invalid file that failed to
+            # parse and registered nothing. Escape & and \ in the path, since sed
+            # treats them specially in the replacement.
+            local escaped_dir="${PLUGIN_DIR//\\/\\\\}"
+            escaped_dir="${escaped_dir//&/\\&}"
+            sed "s|^let PLUGIN_ROOT = \"__PLUGIN_DIR__\";|let PLUGIN_ROOT = \"${escaped_dir}\";|" "${ext_src}" > "${ext_dir}/index.ts"
+            # A no-op would leave the extension pointing at the literal placeholder
+            # (broken) — verify the substitution actually took.
+            if grep -q '^let PLUGIN_ROOT = "__PLUGIN_DIR__";' "${ext_dir}/index.ts"; then
+                echo "  ⚠ GLaDOS extension: PLUGIN_ROOT line NOT substituted — extension will be broken" >&2
+            else
+                echo "  ✓ GLaDOS extension installed to ${ext_dir}/index.ts"
+            fi
+        else
+            echo "  - No ~/.pi dir, skipping extension drop"
+        fi
+    else
+        # Non-fatal: a missing Pi source must not abort the whole install
+        # (Cortex/Claude/slash commands). Pi integration is optional.
+        echo "  ⚠ Missing extension source ${ext_src}; skipping Pi extension" >&2
+        return 0
+    fi
+
+    # Install the personality skill (substituting the plugin root) so GLaDOS
+    # voice is available as a native Pi skill.
+    if [[ -d "$HOME/.agents" ]]; then
+        mkdir -p "${pi_skills_dir}"
+        for skill_file in "${PLUGIN_DIR}/skills/glados/"*.md; do
+            sed "s|__PLUGIN_DIR__|${PLUGIN_DIR}|g" "${skill_file}" > "${pi_skills_dir}/$(basename "${skill_file}")"
+        done
+        echo "  ✓ GLaDOS skill installed to ${pi_skills_dir}"
+    fi
+}
+
 echo "  Registering for Cortex Code..."
 register_cortex_code
 
 echo "  Registering for Claude Code..."
 register_claude_code
+
+echo "  Registering for Pi (pi-coding-agent)..."
+register_pi
 
 # --- Slash commands ---
 echo ""

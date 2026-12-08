@@ -7,16 +7,28 @@ set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "${PLUGIN_ROOT}/lib/tts-helpers.sh"
+source "${PLUGIN_ROOT}/lib/session-id.sh"
 
-# Read hook input from stdin to get session_id
-INPUT=$(cat)
-SESSION_ID=$(echo "${INPUT}" | python3 -c "
+# Resolve the session id to clean up.
+#   Pi passes PI_SESSION_ID via env; Claude/Cortex pass a JSON payload on stdin.
+if [[ -n "${PI_CODING_AGENT:-}" ]]; then
+    SESSION_ID="$(resolve_session_id)"
+else
+    INPUT=$(cat)
+    SESSION_ID=$(echo "${INPUT}" | python3 -c "
 import sys, json
 data = json.load(sys.stdin)
 print(data.get('session_id', ''))
 " 2>/dev/null || echo "")
+fi
 
 if [[ -z "${SESSION_ID}" ]]; then
+    exit 0
+fi
+# Pi's resolve_session_id() can yield the literal "unknown" when no session id is
+# present. Guard only the Pi path so the Claude/Cortex stdin path stays
+# byte-equivalent to main (its JSON session_id is never the string "unknown").
+if [[ -n "${PI_CODING_AGENT:-}" && "${SESSION_ID}" == "unknown" ]]; then
     exit 0
 fi
 

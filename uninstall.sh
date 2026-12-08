@@ -180,8 +180,25 @@ else:
 MERGE_EOF
 }
 
+unregister_pi() {
+    # Mirror register_pi: remove the dropped extension and the installed skill.
+    local ext_dir="$HOME/.pi/agent/extensions/glados"
+    local pi_skills_dir="$HOME/.agents/skills/glados"
+
+    if [[ -d "${ext_dir}" ]]; then
+        rm -rf "${ext_dir}"
+        echo "  ✓ Removed extension from ${ext_dir}"
+    fi
+
+    if [[ -d "${pi_skills_dir}" ]]; then
+        rm -rf "${pi_skills_dir}"
+        echo "  ✓ Removed skill from ${pi_skills_dir}"
+    fi
+}
+
 unregister_cortex_code
 unregister_claude_code
+unregister_pi
 
 # --- Remove slash commands ---
 echo "Removing slash commands..."
@@ -243,6 +260,7 @@ echo "Removing runtime state directories..."
 for state_dir in \
     "${HOME}/.snowflake/cortex/cache/glados" \
     "${HOME}/.claude/cache/glados" \
+    "${HOME}/.pi/agent/cache/glados" \
     "${HOME}/.local/state/glados-tts"; do
     if [[ -d "${state_dir}" ]]; then
         rm -rf "${state_dir}"
