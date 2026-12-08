@@ -40,6 +40,15 @@ if (!existsSync(join(PLUGIN_ROOT, "bin", "speak.sh"))) {
     }
 }
 
+// install.sh rewrites the contiguous token `__PLUGIN_DIR__` everywhere in this
+// file via a global `sed`. Assembling it here from two string pieces keeps the
+// token out of the source, so sed cannot rewrite a regex below into a malformed
+// one. A naive `/__PLUGIN_DIR__/g` becomes `//<abs-path>/g` after install-time
+// substitution — a SyntaxError that would break the whole module and register
+// nothing. (Caught by the Layer-C smoke test, not by type-check/import of the
+// un-substituted repo copy.)
+const PLUGIN_DIR_PLACEHOLDER = "__" + "PLUGIN_DIR__";
+
 const script = (name: string): string => join(PLUGIN_ROOT, "bin", name);
 
 /**
@@ -112,7 +121,9 @@ function loadPersonality(): string {
             text = text.replace(/^##\s+Activation\b[\s\S]*?\n---\s*$/m, "");
         }
         // Defensive: substitute any remaining plugin-root placeholder, then trim.
-        text = text.replace(/__PLUGIN_DIR__/g, PLUGIN_ROOT).trim();
+        // PLUGIN_DIR_PLACEHOLDER is assembled (not a literal) so install.sh's
+        // global sed can't corrupt this regex into a SyntaxError.
+        text = text.replace(new RegExp(PLUGIN_DIR_PLACEHOLDER, "g"), PLUGIN_ROOT).trim();
         if (text) parts.push(text);
     }
     personalityCache = parts.join("\n\n");
