@@ -7,16 +7,23 @@ set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "${PLUGIN_ROOT}/lib/tts-helpers.sh"
+source "${PLUGIN_ROOT}/lib/session-id.sh"
 
-# Read hook input from stdin
-INPUT=$(cat)
-
-# Extract transcript path and session_id from hook input
-read -r TRANSCRIPT_PATH SESSION_ID < <(echo "${INPUT}" | python3 -c "
+# Resolve transcript path and session id.
+#   Pi (@earendil-works/pi-coding-agent) exposes PI_SESSION_FILE / PI_SESSION_ID.
+#   Claude / Cortex pass a JSON hook payload on stdin.
+if [[ -n "${PI_CODING_AGENT:-}" ]]; then
+    SESSION_ID="$(resolve_session_id)"
+    TRANSCRIPT_PATH="${PI_SESSION_FILE:-}"
+else
+    # Read hook input from stdin and extract transcript_path + session_id.
+    INPUT=$(cat)
+    read -r TRANSCRIPT_PATH SESSION_ID < <(echo "${INPUT}" | python3 -c "
 import sys, json
 data = json.load(sys.stdin)
 print(data.get('transcript_path', ''), data.get('session_id', ''))
 " 2>/dev/null || echo " ")
+fi
 
 if [[ -z "${TRANSCRIPT_PATH}" || ! -f "${TRANSCRIPT_PATH}" ]]; then
     exit 0  # No transcript available, skip silently
